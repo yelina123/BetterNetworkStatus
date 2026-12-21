@@ -2,6 +2,8 @@
 
 # BetterNetworkStatus
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 更小巧的 ClassIsland 网络延迟显示组件，用信号格直观展示网络质量
 
 ![ClassIsland](https://img.shields.io/badge/ClassIsland-2.1.0.1-42B883)
