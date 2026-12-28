@@ -22,13 +22,16 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- 信号条区域：三根矩形，底部对齐，高度依次增高 -->
+        <!-- 图标区域：三根矩形信号条，底部对齐，高度依次增高 -->
         <Grid Grid.Column="0"
               VerticalAlignment="Center"
               IsVisible="{Binding ShowBars}">
+
+            <!-- 正常 / 受限：实心信号条 -->
             <StackPanel Orientation="Horizontal"
                         Spacing="2"
-                        VerticalAlignment="Bottom">
+                        VerticalAlignment="Bottom"
+                        IsVisible="{Binding ShowSolidBars}">
                 <Border Width="3" Height="6"
                         CornerRadius="1"
                         VerticalAlignment="Bottom"
@@ -41,19 +44,49 @@
                         CornerRadius="1"
                         VerticalAlignment="Bottom"
                         Background="{Binding Bar3Brush}" />
+
+                <!-- 受限状态（TCP 不通但 Ping 通）的「!」徽标 -->
+                <StackPanel Orientation="Vertical"
+                            Spacing="3.4"
+                            Margin="1.5,0,0,0"
+                            VerticalAlignment="Bottom"
+                            IsVisible="{Binding IsRestricted}">
+                    <Border Width="2" Height="6.6"
+                            CornerRadius="1"
+                            Background="{Binding SignalBrush}" />
+                    <Border Width="2" Height="2"
+                            CornerRadius="1"
+                            Background="{Binding SignalBrush}" />
+                </StackPanel>
             </StackPanel>
 
-            <!-- 无网络红叉 -->
-            <Path IsVisible="{Binding IsOffline}"
-                  Data="M1,1 L12,13 M12,1 L1,13"
-                  Stroke="#FFE53935"
-                  StrokeThickness="2"
-                  StrokeLineCap="Round"
-                  HorizontalAlignment="Stretch"
-                  VerticalAlignment="Stretch" />
+            <!-- 无网络：空心描边信号条（参考状态栏「无信号」空格） -->
+            <StackPanel Orientation="Horizontal"
+                        Spacing="2"
+                        VerticalAlignment="Bottom"
+                        IsVisible="{Binding ShowHollowBars}">
+                <Border Width="3" Height="6"
+                        CornerRadius="1"
+                        BorderThickness="1"
+                        BorderBrush="{Binding HollowBrush}"
+                        Background="Transparent"
+                        VerticalAlignment="Bottom" />
+                <Border Width="3" Height="10"
+                        CornerRadius="1"
+                        BorderThickness="1"
+                        BorderBrush="{Binding HollowBrush}"
+                        Background="Transparent"
+                        VerticalAlignment="Bottom" />
+                <Border Width="3" Height="14"
+                        CornerRadius="1"
+                        BorderThickness="1"
+                        BorderBrush="{Binding HollowBrush}"
+                        Background="Transparent"
+                        VerticalAlignment="Bottom" />
+            </StackPanel>
         </Grid>
 
-        <!-- 数字延迟区域 -->
+        <!-- 数字延迟区域（默认隐藏，在设置中开启显示样式后显示） -->
         <TextBlock Grid.Column="1"
                    Margin="6,0,0,0"
                    VerticalAlignment="Center"

@@ -5,8 +5,8 @@ using ClassIsland.Core.Attributes;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using BetterNetworkStatus.Models.ComponentSettings;
@@ -18,17 +18,35 @@ namespace BetterNetworkStatus.Controls.Components;
     "28257767-8DEE-4F0B-8543-2527F837BF87",
     "迷你网络延迟",
     "\uEBE0",
-    "用信号格小巧直观地显示网络延迟状态"
+    "用信号格小巧直观地显示网络延迟与连通状态"
 )]
 public partial class BetterNetworkStatusComponent : ComponentBase<BetterNetworkStatusSettings>, INotifyPropertyChanged
 {
+    private enum NetworkState
+    {
+        Unknown,
+        Normal,
+        Restricted,
+        Offline
+    }
+
+    private const int ProbeTimeoutMs = 2000;
+    private const string DefaultTarget = "https://www.baidu.com";
+
     private readonly DispatcherTimer _timer;
-    private readonly HttpClient _httpClient;
     private readonly SemaphoreSlim _checkSemaphore = new(1, 1);
-    private bool _autoModeForceHttpUntilRestart;
 
     private static readonly IBrush InactiveBrush = new SolidColorBrush(Color.Parse("#80808080"));
     private static readonly IBrush ErrorBrush = new SolidColorBrush(Colors.Gray);
+    private static readonly IBrush HollowStrokeBrush = new SolidColorBrush(Color.Parse("#9AA2AC"));
+    private static readonly IBrush AmberBrush = new SolidColorBrush(Color.Parse("#FFB020"));
+    private static readonly IBrush ExcellentBrush = new SolidColorBrush(Colors.LimeGreen);
+    private static readonly IBrush NormalBrush = new SolidColorBrush(Colors.Orange);
+    private static readonly IBrush PoorBrush = new SolidColorBrush(Colors.OrangeRed);
+    private static readonly IBrush MonochromeBrush = new SolidColorBrush(Colors.White);
+
+    private NetworkState _state = NetworkState.Unknown;
+    private long _lastDelay;
 
     private IBrush _bar1Brush = InactiveBrush;
     private IBrush _bar2Brush = InactiveBrush;
@@ -37,6 +55,7 @@ public partial class BetterNetworkStatusComponent : ComponentBase<BetterNetworkS
     private string _delayText = "--";
     private bool _showBars = true;
     private bool _showNumber;
+    private bool _isRestricted;
     private bool _isOffline;
 
     public IBrush Bar1Brush
@@ -57,11 +76,15 @@ public partial class BetterNetworkStatusComponent : ComponentBase<BetterNetworkS
         set { _bar3Brush = value; OnPropertyChanged(nameof(Bar3Brush)); }
     }
 
+    /// <summary>信号条与数字使用的强调色（同时用于受限态的「!」徽标）。</summary>
     public IBrush SignalBrush
     {
         get => _signalBrush;
         set { _signalBrush = value; OnPropertyChanged(nameof(SignalBrush)); }
     }
+
+    /// <summary>无网络时空心信号条的描边颜色。</summary>
+    public IBrush HollowBrush => HollowStrokeBrush;
 
     public string DelayText
     {
@@ -72,19 +95,56 @@ public partial class BetterNetworkStatusComponent : ComponentBase<BetterNetworkS
     public bool ShowBars
     {
         get => _showBars;
-        set { _showBars = value; OnPropertyChanged(nameof(ShowBars)); }
+        set
+        {
+            if (_showBars == value) return;
+            _showBars = value;
+            OnPropertyChanged(nameof(ShowBars));
+            OnPropertyChanged(nameof(ShowSolidBars));
+            OnPropertyChanged(nameof(ShowHollowBars));
+        }
     }
 
     public bool ShowNumber
     {
         get => _showNumber;
-        set { _showNumber = value; OnPropertyChanged(nameof(ShowNumber)); }
+        set
+        {
+            if (_showNumber == value) return;
+            _showNumber = value;
+            OnPropertyChanged(nameof(ShowNumber));
+        }
+    }
+
+    /// <summary>正常 / 受限状态显示实心信号条。</summary>
+    public bool ShowSolidBars => ShowBars && !IsOffline;
+
+    /// <summary>无网络状态显示空心信号条。</summary>
+    public bool ShowHollowBars => ShowBars && IsOffline;
+
+    /// <summary>受限状态：TCP 不通但 Ping 通。</summary>
+    public bool IsRestricted
+    {
+        get => _isRestricted;
+        set
+        {
+            if (_isRestricted == value) return;
+            _isRestricted = value;
+            OnPropertyChanged(nameof(IsRestricted));
+        }
     }
 
     public bool IsOffline
     {
         get => _isOffline;
-        set { _isOffline = value; OnPropertyChanged(nameof(IsOffline)); }
+        set
+        {
+            if (_isOffline == value) return;
+            _isOffline = value;
+            OnPropertyChanged(nameof(IsOffline));
+            OnPropertyChanged(nameof(ShowSolidBars));
+            OnPropertyChanged(nameof(ShowHollowBars));
+        }
     }
 
     public new event PropertyChangedEventHandler? PropertyChanged;
@@ -100,18 +160,13 @@ public partial class BetterNetworkStatusComponent : ComponentBase<BetterNetworkS
 
         _timer = new DispatcherTimer();
         _timer.Tick += OnTimerTicked;
-
-        _httpClient = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(5)
-        };
-        _httpClient.DefaultRequestHeaders.Add("User-Agent", "BetterNetworkStatus/1.0");
     }
 
     private void Component_OnLoaded(object? sender, RoutedEventArgs e)
     {
         Settings.PropertyChanged += OnSettingsPropertyChanged;
-        ApplyDisplayStyle();
+        NormalizeDetectMode();
+        RefreshVisuals();
         RestartTimer();
         _ = CheckNetworkStatusAsync();
     }
@@ -120,38 +175,39 @@ public partial class BetterNetworkStatusComponent : ComponentBase<BetterNetworkS
     {
         Settings.PropertyChanged -= OnSettingsPropertyChanged;
         _timer.Stop();
-        try { _httpClient.Dispose(); } catch { }
+    }
+
+    /// <summary>旧版本保存的检测模式（如 Http）统一归一化为当前支持的枚举值。</summary>
+    private void NormalizeDetectMode()
+    {
+        if (Settings is null) return;
+
+        if (Settings.DetectMode != NetworkDetectMode.Tcp && Settings.DetectMode != NetworkDetectMode.Ping)
+        {
+            Settings.DetectMode = NetworkDetectMode.Tcp;
+        }
     }
 
     private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(Settings.DisplayStyle))
+        switch (e.PropertyName)
         {
-            ApplyDisplayStyle();
-            return;
-        }
+            case nameof(Settings.RefreshIntervalSeconds):
+                RestartTimer();
+                return;
 
-        if (e.PropertyName is nameof(Settings.DetectMode)
-            or nameof(Settings.PingUrl)
-            or nameof(Settings.GoodThresholdMs)
-            or nameof(Settings.NormalThresholdMs)
-            or nameof(Settings.BadThresholdMs)
-            or nameof(Settings.UseMonochrome))
-        {
-            _ = CheckNetworkStatusAsync();
-            return;
-        }
+            case nameof(Settings.DetectMode):
+            case nameof(Settings.PingUrl):
+                _ = CheckNetworkStatusAsync();
+                return;
 
-        if (e.PropertyName == nameof(Settings.RefreshIntervalSeconds))
-        {
-            RestartTimer();
+            case nameof(Settings.DisplayStyle):
+            case nameof(Settings.UseMonochrome):
+            case nameof(Settings.GoodThresholdMs):
+            case nameof(Settings.BadThresholdMs):
+                RefreshVisuals();
+                return;
         }
-    }
-
-    private void ApplyDisplayStyle()
-    {
-        ShowBars = Settings.DisplayStyle != SignalDisplayStyle.NumberOnly;
-        ShowNumber = Settings.DisplayStyle != SignalDisplayStyle.BarsOnly;
     }
 
     private void RestartTimer()
@@ -176,56 +232,55 @@ public partial class BetterNetworkStatusComponent : ComponentBase<BetterNetworkS
 
         try
         {
-            var url = string.IsNullOrWhiteSpace(Settings.PingUrl)
-                ? "https://www.baidu.com"
-                : Settings.PingUrl;
+            var target = string.IsNullOrWhiteSpace(Settings.PingUrl)
+                ? DefaultTarget
+                : Settings.PingUrl.Trim();
+            var mode = Settings.DetectMode == NetworkDetectMode.Ping
+                ? NetworkDetectMode.Ping
+                : NetworkDetectMode.Tcp;
 
-            long delay;
-            switch (Settings.DetectMode)
+            if (mode == NetworkDetectMode.Tcp)
             {
-                case NetworkDetectMode.Icmp:
+                var tcp = await TryTcpConnectAsync(target);
+                if (tcp.Success)
                 {
-                    var icmpResult = await TryIcmpPingAsync(url);
-                    if (!icmpResult.Success)
-                    {
-                        SetErrorStatus();
-                        return;
-                    }
-                    delay = icmpResult.Delay;
-                    break;
+                    SetStatus(NetworkState.Normal, tcp.Delay);
+                    return;
                 }
-                case NetworkDetectMode.Http:
-                    delay = await TryHttpPingAsync(url);
-                    break;
-                case NetworkDetectMode.Auto:
-                default:
-                    if (!_autoModeForceHttpUntilRestart)
-                    {
-                        var autoIcmpResult = await TryIcmpPingAsync(url);
-                        if (autoIcmpResult.Success)
-                        {
-                            delay = autoIcmpResult.Delay;
-                            break;
-                        }
-                        _autoModeForceHttpUntilRestart = true;
-                    }
-                    delay = await TryHttpPingAsync(url);
-                    break;
-            }
 
-            UpdateStatus(delay);
-        }
-        catch (TaskCanceledException)
-        {
-            SetErrorStatus();
-        }
-        catch (HttpRequestException)
-        {
-            SetErrorStatus();
+                // TCP 不通时补测 Ping：能 Ping 通说明只是 TCP 层受限
+                var ping = await TryIcmpPingAsync(target);
+                if (ping.Success)
+                {
+                    SetStatus(NetworkState.Restricted, ping.Delay);
+                    return;
+                }
+
+                SetStatus(NetworkState.Offline, 0);
+            }
+            else
+            {
+                var ping = await TryIcmpPingAsync(target);
+                if (ping.Success)
+                {
+                    SetStatus(NetworkState.Normal, ping.Delay);
+                    return;
+                }
+
+                // ICMP 被屏蔽但 TCP 仍可用时，按正常显示（使用 TCP 延迟）
+                var tcp = await TryTcpConnectAsync(target);
+                if (tcp.Success)
+                {
+                    SetStatus(NetworkState.Normal, tcp.Delay);
+                    return;
+                }
+
+                SetStatus(NetworkState.Offline, 0);
+            }
         }
         catch
         {
-            SetErrorStatus();
+            SetStatus(NetworkState.Offline, 0);
         }
         finally
         {
@@ -233,112 +288,161 @@ public partial class BetterNetworkStatusComponent : ComponentBase<BetterNetworkS
         }
     }
 
-    private async Task<IcmpProbeResult> TryIcmpPingAsync(string url)
+    private void SetStatus(NetworkState state, long delay)
     {
-        try
-        {
-            var uri = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-                || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                ? new Uri(url)
-                : new Uri($"https://{url}");
-
-            using var ping = new Ping();
-            var reply = await ping.SendPingAsync(uri.Host, 2000);
-
-            if (reply.Status == IPStatus.Success && reply.RoundtripTime > 0)
-            {
-                return IcmpProbeResult.Ok(reply.RoundtripTime);
-            }
-
-            return IcmpProbeResult.Fail();
-        }
-        catch (PingException)
-        {
-            return IcmpProbeResult.Fail();
-        }
-        catch
-        {
-            return IcmpProbeResult.Fail();
-        }
+        _state = state;
+        _lastDelay = delay;
+        RefreshVisuals();
     }
 
-    private async Task<long> TryHttpPingAsync(string url)
+    /// <summary>根据当前状态和设置刷新所有视觉属性。</summary>
+    private void RefreshVisuals()
     {
-        var httpUrl = url;
-        if (!httpUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            && !httpUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-        {
-            httpUrl = "https://" + httpUrl;
-        }
+        if (Settings is null) return;
 
-        var stopwatch = Stopwatch.StartNew();
-        using var response = await _httpClient.SendAsync(
-            new HttpRequestMessage(HttpMethod.Head, httpUrl),
-            HttpCompletionOption.ResponseHeadersRead);
-        stopwatch.Stop();
-        response.EnsureSuccessStatusCode();
-        return stopwatch.ElapsedMilliseconds;
-    }
+        ShowBars = Settings.DisplayStyle != SignalDisplayStyle.NumberOnly;
+        ShowNumber = Settings.DisplayStyle != SignalDisplayStyle.BarsOnly;
 
-    private void UpdateStatus(long delay)
-    {
         var good = Math.Max(1, Settings.GoodThresholdMs);
-        var normal = Math.Max(good + 1, Settings.NormalThresholdMs);
-        var bad = Math.Max(normal + 1, Settings.BadThresholdMs);
+        var bad = Math.Max(good, Settings.BadThresholdMs);
 
-        int level;
-        IBrush activeBrush;
+        switch (_state)
+        {
+            case NetworkState.Normal:
+            {
+                var level = GetLevel(_lastDelay, good, bad);
+                var brush = Settings.UseMonochrome
+                    ? MonochromeBrush
+                    : level switch
+                    {
+                        3 => ExcellentBrush,
+                        2 => NormalBrush,
+                        _ => PoorBrush
+                    };
+                ApplyBars(level, brush);
+                SignalBrush = brush;
+                DelayText = $"{_lastDelay}ms";
+                break;
+            }
+            case NetworkState.Restricted:
+            {
+                // 受限状态：用 Ping 延迟决定亮几格，但统一使用琥珀色 + 「!」徽标
+                var level = GetLevel(_lastDelay, good, bad);
+                ApplyBars(level, AmberBrush);
+                SignalBrush = AmberBrush;
+                DelayText = Settings.DisplayStyle == SignalDisplayStyle.NumberOnly
+                    ? $"! {_lastDelay}ms"
+                    : $"{_lastDelay}ms";
+                break;
+            }
+            default:
+            {
+                ApplyBars(0, InactiveBrush);
+                SignalBrush = ErrorBrush;
+                DelayText = "--";
+                break;
+            }
+        }
 
-        if (delay < good)
-        {
-            level = 3;
-            activeBrush = Settings.UseMonochrome
-                ? new SolidColorBrush(Colors.White)
-                : new SolidColorBrush(Colors.LimeGreen);
-        }
-        else if (delay < normal)
-        {
-            level = 3;
-            activeBrush = Settings.UseMonochrome
-                ? new SolidColorBrush(Colors.White)
-                : new SolidColorBrush(Colors.GreenYellow);
-        }
-        else if (delay < bad)
-        {
-            level = 2;
-            activeBrush = Settings.UseMonochrome
-                ? new SolidColorBrush(Colors.White)
-                : new SolidColorBrush(Colors.Orange);
-        }
-        else
-        {
-            level = 1;
-            activeBrush = Settings.UseMonochrome
-                ? new SolidColorBrush(Colors.White)
-                : new SolidColorBrush(Colors.OrangeRed);
-        }
+        IsRestricted = _state == NetworkState.Restricted;
+        IsOffline = _state == NetworkState.Offline;
+    }
 
+    private static int GetLevel(long delay, int good, int bad)
+    {
+        if (delay < good) return 3;
+        if (delay <= bad) return 2;
+        return 1;
+    }
+
+    private void ApplyBars(int level, IBrush activeBrush)
+    {
         Bar1Brush = level >= 1 ? activeBrush : InactiveBrush;
         Bar2Brush = level >= 2 ? activeBrush : InactiveBrush;
         Bar3Brush = level >= 3 ? activeBrush : InactiveBrush;
-        SignalBrush = activeBrush;
-        DelayText = $"{delay}ms";
-        IsOffline = false;
     }
 
-    private void SetErrorStatus()
+    private async Task<ProbeResult> TryIcmpPingAsync(string target)
     {
-        Bar1Brush = InactiveBrush;
-        Bar2Brush = InactiveBrush;
-        Bar3Brush = InactiveBrush;
-        SignalBrush = ErrorBrush;
-        DelayText = "--";
-        IsOffline = true;
+        try
+        {
+            if (!TryParseTarget(target, out var host, out _))
+            {
+                return ProbeResult.Fail();
+            }
+
+            using var ping = new Ping();
+            var reply = await ping.SendPingAsync(host, ProbeTimeoutMs);
+
+            if (reply.Status == IPStatus.Success)
+            {
+                return ProbeResult.Ok(reply.RoundtripTime);
+            }
+
+            return ProbeResult.Fail();
+        }
+        catch
+        {
+            return ProbeResult.Fail();
+        }
     }
 
-    private sealed record IcmpProbeResult(bool Success, long Delay)
+    private async Task<ProbeResult> TryTcpConnectAsync(string target)
     {
-        public static IcmpProbeResult Ok(long delay) => new(true, delay);
-        public static IcmpProbeResult Fail() => new(false, -1);
+        try
+        {
+            if (!TryParseTarget(target, out var host, out var port))
+            {
+                return ProbeResult.Fail();
+            }
+
+            using var client = new TcpClient();
+            using var cts = new CancellationTokenSource(ProbeTimeoutMs);
+            var stopwatch = Stopwatch.StartNew();
+            await client.ConnectAsync(host, port, cts.Token);
+            stopwatch.Stop();
+
+            return ProbeResult.Ok(stopwatch.ElapsedMilliseconds);
+        }
+        catch
+        {
+            return ProbeResult.Fail();
+        }
+    }
+
+    /// <summary>
+    /// 解析检测目标：支持域名 / IP / host:port / 完整 URL。
+    /// 未指定协议时默认 https（端口 443）；http 默认 80；显式端口优先。
+    /// </summary>
+    private static bool TryParseTarget(string target, out string host, out int port)
+    {
+        host = string.Empty;
+        port = 443;
+
+        target = target.Trim();
+        if (target.Length == 0)
+        {
+            return false;
+        }
+
+        if (!target.Contains("://", StringComparison.Ordinal))
+        {
+            target = "https://" + target;
+        }
+
+        if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return false;
+        }
+
+        host = uri.DnsSafeHost;
+        port = uri.Port > 0 ? uri.Port : 443;
+        return true;
+    }
+
+    private sealed record ProbeResult(bool Success, long Delay)
+    {
+        public static ProbeResult Ok(long delay) => new(true, delay);
+        public static ProbeResult Fail() => new(false, 0);
     }
 }

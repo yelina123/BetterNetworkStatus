@@ -1,35 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="620" height="200" viewBox="0 0 620 200">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="230" viewBox="0 0 760 230">
   <defs>
     <style>
       .bg { fill: #1E1E1E; }
-      .lbl { font-family: 'Segoe UI', sans-serif; font-size: 13px; fill: #9E9E9E; }
-      .num { font-family: Consolas, monospace; font-size: 16px; font-weight: bold; }
+      .lbl { font-family: 'Segoe UI', 'Noto Sans CJK SC', sans-serif; font-size: 13px; fill: #9E9E9E; text-anchor: middle; }
     </style>
   </defs>
 
   <!-- 背景 -->
-  <rect class="bg" x="0" y="0" width="620" height="200" rx="16"/>
+  <rect class="bg" x="0" y="0" width="760" height="230" rx="16"/>
 
-  <!-- ===== 组1：优秀 <50ms，3根亮绿 + 12ms ===== -->
-  <rect x="36"  y="114" width="18" height="36" rx="6" fill="#32CD32"/>
-  <rect x="66"  y="90"  width="18" height="60" rx="6" fill="#32CD32"/>
-  <rect x="96"  y="66"  width="18" height="84" rx="6" fill="#32CD32"/>
-  <text class="num" x="135" y="110" fill="#32CD32">12ms</text>
-  <text class="lbl" x="36" y="175">优秀 &lt; 50ms</text>
+  <!-- ===== 优秀 < 50ms：3 根亮绿（默认不显示数字） ===== -->
+  <rect x="50"  y="108" width="12" height="24" rx="4" fill="#32CD32"/>
+  <rect x="70"  y="92"  width="12" height="40" rx="4" fill="#32CD32"/>
+  <rect x="90"  y="76"  width="12" height="56" rx="4" fill="#32CD32"/>
+  <text class="lbl" x="76" y="200">优秀 &lt; 50ms</text>
 
-  <!-- ===== 组2：一般 100-300ms，2根橙 + 1根灰 + 156ms ===== -->
-  <rect x="236" y="114" width="18" height="36" rx="6" fill="#FFA500"/>
-  <rect x="266" y="90"  width="18" height="60" rx="6" fill="#FFA500"/>
-  <rect x="296" y="66"  width="18" height="84" rx="6" fill="#9E9E9E"/>
-  <text class="num" x="335" y="110" fill="#FFA500">156ms</text>
-  <text class="lbl" x="236" y="175">一般 100-300ms</text>
+  <!-- ===== 一般 50–300ms：2 根橙 + 1 根灰 ===== -->
+  <rect x="198" y="108" width="12" height="24" rx="4" fill="#FFA500"/>
+  <rect x="218" y="92"  width="12" height="40" rx="4" fill="#FFA500"/>
+  <rect x="238" y="76"  width="12" height="56" rx="4" fill="#585B60"/>
+  <text class="lbl" x="224" y="200">一般 50–300ms</text>
 
-  <!-- ===== 组3：离线，3根灰 + 红叉 ===== -->
-  <rect x="436" y="114" width="18" height="36" rx="6" fill="#9E9E9E"/>
-  <rect x="466" y="90"  width="18" height="60" rx="6" fill="#9E9E9E"/>
-  <rect x="496" y="66"  width="18" height="84" rx="6" fill="#9E9E9E"/>
-  <line x1="440" y1="70" x2="510" y2="140" stroke="#E53935" stroke-width="8" stroke-linecap="round"/>
-  <line x1="510" y1="70" x2="440" y2="140" stroke="#E53935" stroke-width="8" stroke-linecap="round"/>
-  <text class="num" x="535" y="110" fill="#E53935">离线</text>
-  <text class="lbl" x="436" y="175">离线 / 超时</text>
+  <!-- ===== 较差 > 300ms：1 根橙红 + 2 根灰 ===== -->
+  <rect x="346" y="108" width="12" height="24" rx="4" fill="#FF4500"/>
+  <rect x="366" y="92"  width="12" height="40" rx="4" fill="#585B60"/>
+  <rect x="386" y="76"  width="12" height="56" rx="4" fill="#585B60"/>
+  <text class="lbl" x="372" y="200">较差 &gt; 300ms</text>
+
+  <!-- ===== 受限（TCP 不通但 Ping 通）：3 根琥珀 + 「!」徽标 ===== -->
+  <rect x="499" y="108" width="12" height="24" rx="4" fill="#FFB020"/>
+  <rect x="519" y="92"  width="12" height="40" rx="4" fill="#FFB020"/>
+  <rect x="539" y="76"  width="12" height="56" rx="4" fill="#FFB020"/>
+  <rect x="565" y="84"  width="8" height="26.4" rx="4" fill="#FFB020"/>
+  <rect x="565" y="124" width="8" height="8" rx="4" fill="#FFB020"/>
+  <text class="lbl" x="536" y="200">受限（仅 Ping 通）</text>
+
+  <!-- ===== 无网络：3 根空心描边信号条 ===== -->
+  <rect x="654.3" y="110.3" width="7.4" height="19.4" rx="1.7" fill="none" stroke="#9AA2AC" stroke-width="4.6"/>
+  <rect x="674.3" y="94.3" width="7.4" height="35.4" rx="1.7" fill="none" stroke="#9AA2AC" stroke-width="4.6"/>
+  <rect x="694.3" y="78.3" width="7.4" height="51.4" rx="1.7" fill="none" stroke="#9AA2AC" stroke-width="4.6"/>
+  <text class="lbl" x="678" y="200">无网络</text>
 </svg>

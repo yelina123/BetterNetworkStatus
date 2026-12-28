@@ -11,12 +11,11 @@ public class EnumDescriptionConverter : IValueConverter
     {
         return value switch
         {
-            NetworkDetectMode.Auto => "自动",
-            NetworkDetectMode.Icmp => "ICMP 模式",
-            NetworkDetectMode.Http => "HTTP 模式",
-            SignalDisplayStyle.BarsOnly => "仅信号条",
-            SignalDisplayStyle.BarsWithNumber => "信号条 + 数字",
-            SignalDisplayStyle.NumberOnly => "仅数字",
+            NetworkDetectMode.Tcp => "TCP 测试（默认）",
+            NetworkDetectMode.Ping => "Ping 测试（ICMP）",
+            SignalDisplayStyle.BarsOnly => "仅信号条（不显示延迟数字）",
+            SignalDisplayStyle.BarsWithNumber => "信号条 + 延迟数字",
+            SignalDisplayStyle.NumberOnly => "仅延迟数字",
             _ => value?.ToString() ?? string.Empty
         };
     }

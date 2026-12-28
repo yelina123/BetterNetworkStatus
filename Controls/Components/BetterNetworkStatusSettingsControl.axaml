@@ -23,21 +23,22 @@
             <StackPanel Spacing="16" Margin="16">
 
                 <StackPanel Spacing="4">
-                    <TextBlock Text="延迟检测网址" FontWeight="SemiBold" />
-                    <TextBlock Text="要检测的目标地址，默认 https://www.baidu.com" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="检测目标" FontWeight="SemiBold" />
+                    <TextBlock Text="域名或 IP，可带端口。TCP 模式使用其中的主机与端口（https 默认 443，http 默认 80，也可写成 host:port）；Ping 模式只使用主机名。"
+                               FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
                     <TextBox MinWidth="220" Margin="0,4,0,0"
                              Text="{Binding Settings.PingUrl, Mode=TwoWay}" />
                 </StackPanel>
 
                 <StackPanel Spacing="4">
                     <TextBlock Text="检测模式" FontWeight="SemiBold" />
-                    <TextBlock Text="选择网络延迟检测方式" FontSize="12" Opacity="0.7" />
-                    <ComboBox MinWidth="140" Margin="0,4,0,0"
+                    <TextBlock Text="TCP 测试（默认）：检测目标端口能否建立连接；Ping 测试：ICMP 回显。当前方式失败时会自动用另一种方式补测——TCP 不通但 Ping 通会显示琥珀色「!」受限图标，两种都不通才算无网络。"
+                               FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                    <ComboBox MinWidth="180" Margin="0,4,0,0"
                               SelectedItem="{Binding Settings.DetectMode, Mode=TwoWay}">
                         <ComboBox.Items>
-                            <settings:NetworkDetectMode>Auto</settings:NetworkDetectMode>
-                            <settings:NetworkDetectMode>Icmp</settings:NetworkDetectMode>
-                            <settings:NetworkDetectMode>Http</settings:NetworkDetectMode>
+                            <settings:NetworkDetectMode>Tcp</settings:NetworkDetectMode>
+                            <settings:NetworkDetectMode>Ping</settings:NetworkDetectMode>
                         </ComboBox.Items>
                         <ComboBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type settings:NetworkDetectMode}">
@@ -56,8 +57,9 @@
 
                 <StackPanel Spacing="4">
                     <TextBlock Text="显示样式" FontWeight="SemiBold" />
-                    <TextBlock Text="选择组件的显示方式" FontSize="12" Opacity="0.7" />
-                    <ComboBox MinWidth="160" Margin="0,4,0,0"
+                    <TextBlock Text="默认「仅信号条」，不显示延迟毫秒数字；需要显示数字时在这里切换。"
+                               FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                    <ComboBox MinWidth="220" Margin="0,4,0,0"
                               SelectedItem="{Binding Settings.DisplayStyle, Mode=TwoWay}">
                         <ComboBox.Items>
                             <settings:SignalDisplayStyle>BarsOnly</settings:SignalDisplayStyle>
@@ -74,25 +76,23 @@
 
                 <StackPanel Spacing="4">
                     <TextBlock Text="单色模式" FontWeight="SemiBold" />
-                    <TextBlock Text="开启后信号条使用白色，不随延迟变色" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="开启后正常状态的信号条使用白色，不随延迟变色（受限状态的琥珀色「!」不受影响）"
+                               FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
                     <ToggleSwitch Margin="0,4,0,0"
                                   IsChecked="{Binding Settings.UseMonochrome, Mode=TwoWay}" />
                 </StackPanel>
 
                 <StackPanel Spacing="4">
                     <TextBlock Text="延迟阈值（毫秒）" FontWeight="SemiBold" />
-                    <TextBlock Text="自定义信号等级对应的延迟范围" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="小于优秀阈值为优秀（3 格绿）；超过较差阈值为较差（1 格橙红）；其余为一般（2 格橙）。"
+                               FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
                         <StackPanel Spacing="2">
                             <TextBlock Text="优秀（小于）" FontSize="12" />
                             <TextBox MinWidth="80" Text="{Binding Settings.GoodThresholdMs, Mode=TwoWay}" />
                         </StackPanel>
                         <StackPanel Spacing="2">
-                            <TextBlock Text="良好（小于）" FontSize="12" />
-                            <TextBox MinWidth="80" Text="{Binding Settings.NormalThresholdMs, Mode=TwoWay}" />
-                        </StackPanel>
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="较差（小于）" FontSize="12" />
+                            <TextBlock Text="较差（大于）" FontSize="12" />
                             <TextBox MinWidth="80" Text="{Binding Settings.BadThresholdMs, Mode=TwoWay}" />
                         </StackPanel>
                     </StackPanel>

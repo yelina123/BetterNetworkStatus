@@ -1,9 +1,9 @@
 id: BetterNetworkStatus
 name: BetterNetworkStatus
-description: 更小巧的网络延迟显示组件，用信号格直观展示网络质量，支持紧凑模式。
+description: 更小巧的网络状态显示组件，用信号格直观展示网络延迟与连通状态，支持 TCP / Ping 检测与离线、受限提示。
 entranceAssembly: "BetterNetworkStatus.dll"
 url: https://github.com/yelina123/BetterNetworkStatus
-version: 1.0.0.0
+version: 1.1.0.0
 apiVersion: 2.2.0.0
 author: yelina123
 readme: README.md
